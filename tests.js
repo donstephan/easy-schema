@@ -1,13 +1,12 @@
-import { Tinytest } from 'meteor/tinytest';
+import { Match } from 'meteor/check';
+import { Any, AnyOf, check, Double, EasySchema, has, ID, Integer, ObjectID, Optional } from 'meteor/jam:easy-schema';
 import { Mongo } from 'meteor/mongo';
 import { Decimal } from 'meteor/mongo-decimal';
-import { has, Integer, Double, Any, ID, ObjectID, Optional, AnyOf, check, EasySchema } from 'meteor/jam:easy-schema';
-import { shape, meta, Where, _getParams } from './lib/shape.js';
-import { isEqual } from './lib/utils/shared';
-import { check as c, Match } from 'meteor/check';
 import { Random } from 'meteor/random';
-import { DDP } from 'meteor/ddp-client';
+import { Tinytest } from 'meteor/tinytest';
 import { Tracker } from 'meteor/tracker';
+import { _getParams, meta, shape, Where } from './lib/shape.js';
+import { isEqual } from './lib/utils/shared';
 
 const { createJSONSchema } = Meteor.isServer ? require('./lib/attach/server') : {};
 
@@ -1535,6 +1534,7 @@ const sampleSchema = {
 
 const certificateSchema = {
   _id: Optional(String),
+  tags: [String],
   x509Fields: {
     commonName: String,
     _versionSetOnInsert: String[has].default("1.0.0"),
@@ -1545,36 +1545,49 @@ const certificateSchema = {
 const certificateCollection = new Mongo.Collection('certificates');
 certificateCollection.attachSchema(certificateSchema);
 
+const certId = Random.id();
 const insertCertificate = async () => {
+  await certificateCollection.removeAsync({ _id: certId });
+
   return await certificateCollection.insertAsync({
+    _id: certId,
+    tags: ["tag1", "tag2"],
     x509Fields: {
-      commonName: 'with-insert'
+      commonName: 'with-insert',
     }
   });
 }
 
 const updateCertificate = async () => {
-  return await certificateCollection.updateAsync({
-    _id: Random.id(),
-  }, {
+  const updated = await certificateCollection.updateAsync(certId, {
     $set: {
+      tags: ["tag1"],
       x509Fields: {
-        commonName: 'with-update'
+        commonName: 'with-update',
       }
     }
   })
+
+  // get the updated certificate
+  // and make sure the tags array is correct
+  const cert = await certificateCollection.findOneAsync({ _id: certId });
+  if (cert.tags.length !== 1 || cert.tags[0] !== "tag1") {
+    throw new Error('Tags array was not updated correctly');
+  }
+
+  return updated;
 }
 
 const updateCertificateDotNotation = async () => {
   return await certificateCollection.updateAsync(
-    { _id: Random.id() },
+    { _id: certId },
     { $set: { "x509Fields.commonName": "something-new" }
   });
 }
 
 const upsertCertificate = async () => {
   return await certificateCollection.upsertAsync({
-    _id: Random.id(),
+    _id: certId,
   }, {
     $set: {
       x509Fields: {

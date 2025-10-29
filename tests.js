@@ -11,6 +11,12 @@ import { Tracker } from 'meteor/tracker';
 
 const { createJSONSchema } = Meteor.isServer ? require('./lib/attach/server') : {};
 
+const aSchema = {
+  name: String,
+};
+
+const Avocados = new Mongo.Collection('avocados', { schema: aSchema });
+
 const testSchema = {
   _id: Optional(String),
   text: String,
@@ -1531,6 +1537,8 @@ const certificateSchema = {
   _id: Optional(String),
   x509Fields: {
     commonName: String,
+    _versionSetOnInsert: String[has].default("1.0.0"),
+    _versionSetOnUpdate: String[has].default(() => "1.0.0"),
   }
 }
 
@@ -1557,6 +1565,13 @@ const updateCertificate = async () => {
   })
 }
 
+const updateCertificateDotNotation = async () => {
+  return await certificateCollection.updateAsync(
+    { _id: Random.id() },
+    { $set: { "x509Fields.commonName": "something-new" }
+  });
+}
+
 const upsertCertificate = async () => {
   return await certificateCollection.upsertAsync({
     _id: Random.id(),
@@ -1569,7 +1584,12 @@ const upsertCertificate = async () => {
   })
 }
 
-Meteor.methods({ insertCertificate, updateCertificate, upsertCertificate });
+Meteor.methods({ insertCertificate, updateCertificate, updateCertificateDotNotation, upsertCertificate });
+
+Tinytest.add('Mongo.Collection - schema is attached when passed in as an option', (test) => {
+  test.isNotNull(Avocados.schema);
+  test.isNotNull(Avocados.schema.name, 'Schema should define the "name" field');
+});
 
 Tinytest.addAsync('check - manual against collection schema', async (test) => {
   try {
@@ -2092,7 +2112,6 @@ Tinytest.addAsync('insert - field with numbers', async (test) => {
     await Meteor.callAsync("insertCertificate");
     test.isTrue(true);
   } catch (e) {
-    console.log(e);
     test.isTrue(e = undefined);
   }
 });
@@ -2279,7 +2298,14 @@ if (Meteor.isServer) {
       await Meteor.callAsync('updateCertificate');
       test.isTrue(true);
     } catch (e) {
-      console.log(e);
+      test.isTrue(e = undefined);
+    }
+  });
+  Tinytest.addAsync('update - field with numbers and dot notation', async (test) => {
+    try {
+      await Meteor.callAsync('updateCertificateDotNotation');
+      test.isTrue(true);
+    } catch (e) {
       test.isTrue(e = undefined);
     }
   });
@@ -2369,7 +2395,6 @@ if (Meteor.isServer) {
       await Meteor.callAsync('upsertCertificate');
       test.isTrue(true);
     } catch (e) {
-      console.log(e);
       test.isTrue(e = undefined);
     }
   });
@@ -3788,7 +3813,7 @@ if (Meteor.isServer) {
       test.isTrue(error = undefined)
     }
   });
-  // 
+  //
   Tinytest.add('condition - min object', function(test) {
     try {
       check(minObjDataFail, minObjSchema)
@@ -4728,4 +4753,3 @@ Tinytest.addAsync('config - base', async (test) => {
   test.equal(Fruits.schema.thing, String)
   test.equal(Fruits.schema.aDate, Date)
 });
-
